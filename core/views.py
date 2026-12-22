@@ -58,6 +58,25 @@ def home(request):
         if form.is_valid():
             # Quietly accept honeypot submissions without storing them.
             if not form.cleaned_data.get("website"):
+                if settings.IS_VERCEL:
+                    try:
+                        _save_contact_inquiry_to_supabase(form)
+                    except Exception:
+                        logger.exception("Unable to store contact inquiry in Supabase on Vercel; attempting email delivery.")
+                        try:
+                            _email_contact_inquiry(form)
+                        except Exception:
+                            logger.exception("Unable to email contact inquiry after Supabase failure.")
+                            messages.error(
+                                request,
+                                "We couldn't submit your inquiry right now. Please email hello@korvacorp.com directly.",
+                            )
+                            return render(request, "index.html", {"contact_form": form}, status=503)
+                        messages.success(request, "Thank you. Your inquiry was emailed to our team.")
+                    else:
+                        messages.success(request, "Thank you. Your inquiry has been received.")
+                    return redirect(f"{reverse('home')}#contact")
+
                 try:
                     submission = form.save()
                 except DatabaseError:

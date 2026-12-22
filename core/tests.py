@@ -2,7 +2,7 @@ import importlib
 import os
 from unittest.mock import patch
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.db.utils import OperationalError
 
@@ -53,6 +53,28 @@ class WebsiteTests(TestCase):
         mocked_send_mail.assert_called_once()
         self.assertEqual(mocked_send_mail.call_args.kwargs["recipient_list"], ["kkcorp524@gmail.com"])
         self.assertEqual(mocked_send_mail.call_args.kwargs["reply_to"], ["visitor@example.com"])
+
+    @override_settings(IS_VERCEL=True)
+    @patch("core.views.ContactSubmissionForm.save")
+    @patch("core.views.get_supabase_client")
+    def test_vercel_submission_uses_supabase_without_sqlite(self, mocked_get_supabase, mocked_save):
+        response = self.client.post(
+            reverse("home"),
+            {
+                "full_name": "Test Visitor",
+                "organization": "Example Group",
+                "email": "visitor@example.com",
+                "inquiry_type": "strategic_partnership",
+                "message": "We would like to discuss a partnership.",
+                "website": "",
+            },
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Thank you. Your inquiry has been received.")
+        mocked_get_supabase.return_value.table.assert_called_once_with("contact_submissions")
+        mocked_save.assert_not_called()
 
     @patch("core.views.get_supabase_client")
     @patch("core.views.ContactSubmissionForm.save", side_effect=OperationalError("database unavailable"))
