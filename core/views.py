@@ -2,6 +2,7 @@ import logging
 
 from django.conf import settings
 from django.contrib import messages
+from django.db import DatabaseError
 from django.core.mail import send_mail
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -11,40 +12,64 @@ from .forms import ContactSubmissionForm
 logger = logging.getLogger(__name__)
 
 
+def _email_contact_inquiry(form):
+    data = form.cleaned_data
+    inquiry_type = dict(form.fields["inquiry_type"].choices).get(data["inquiry_type"], data["inquiry_type"])
+    message_body = "\n".join(
+        [
+            f"Name: {data['full_name']}",
+            f"Organization: {data['organization'] or 'Not provided'}",
+            f"Email: {data['email']}",
+            f"Inquiry type: {inquiry_type}",
+            "",
+            "Message:",
+            data["message"],
+        ]
+    )
+    sent_count = send_mail(
+        subject=f"Korva Global inquiry: {inquiry_type}",
+        message=message_body,
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        recipient_list=[settings.CONTACT_RECIPIENT_EMAIL],
+        fail_silently=False,
+        reply_to=[data["email"]],
+    )
+    if sent_count != 1:
+        raise RuntimeError("Inquiry email backend did not confirm delivery.")
+
+
 def home(request):
     if request.method == "POST":
         form = ContactSubmissionForm(request.POST)
         if form.is_valid():
             # Quietly accept honeypot submissions without storing them.
             if not form.cleaned_data.get("website"):
-                submission = form.save()
-                message_body = "\n".join(
-                    [
-                        f"Name: {submission.full_name}",
-                        f"Organization: {submission.organization or 'Not provided'}",
-                        f"Email: {submission.email}",
-                        f"Inquiry type: {submission.get_inquiry_type_display()}",
-                        "",
-                        "Message:",
-                        submission.message,
-                    ]
-                )
                 try:
-                    sent_count = send_mail(
-                        subject=f"Korva Global inquiry: {submission.get_inquiry_type_display()}",
-                        message=message_body,
-                        from_email=settings.DEFAULT_FROM_EMAIL,
-                        recipient_list=[settings.CONTACT_RECIPIENT_EMAIL],
-                        fail_silently=False,
-                        reply_to=[submission.email],
+                    submission = form.save()
+                except DatabaseError:
+                    logger.exception("Unable to store contact inquiry; attempting email-only delivery.")
+                    try:
+                        _email_contact_inquiry(form)
+                    except Exception:
+                        logger.exception("Unable to email contact inquiry after database failure.")
+                        messages.error(
+                            request,
+                            "We couldn't submit your inquiry right now. Please email hello@korvacorp.com directly.",
+                        )
+                        return render(request, "index.html", {"contact_form": form}, status=503)
+                    messages.success(
+                        request,
+                        "Thank you. Your inquiry was emailed to our team; database storage is temporarily unavailable.",
                     )
-                    if sent_count != 1:
-                        raise RuntimeError("Inquiry email backend did not confirm delivery.")
+                    return redirect(f"{reverse('home')}#contact")
+
+                try:
+                    _email_contact_inquiry(form)
                 except Exception:
                     logger.exception("Unable to email contact inquiry %s", submission.pk)
                     messages.error(
                         request,
-                        "Your inquiry was saved, but we couldn't email it right now. Please contact kkcorp524@gmail.com.",
+                        "Your inquiry was saved, but we couldn't email it right now. Please email hello@korvacorp.com directly.",
                     )
                 else:
                     messages.success(request, "Thank you. Your inquiry has been received.")

@@ -22,7 +22,7 @@ class ContactSubmissionForm(forms.ModelForm):
             "inquiry_type": forms.Select(attrs={"required": True}),
             "message": forms.Textarea(
                 attrs={
-                    "placeholder": "Tell us how you want to move together…",
+                    "placeholder": "Tell us how you would like to work together.",
                     "cols": 20,
                     "rows": 2,
                     "required": True,
@@ -30,9 +30,9 @@ class ContactSubmissionForm(forms.ModelForm):
             ),
         }
         labels = {
-            "full_name": "Full Name",
-            "organization": "Organization",
-            "email": "Email Address",
+            "full_name": "Full name",
+            "organization": "Organisation",
+            "email": "Email address",
             "inquiry_type": "Nature of inquiry",
             "message": "Message",
         }

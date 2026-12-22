@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from django.test import TestCase
 from django.urls import reverse
+from django.db.utils import OperationalError
 
 import config.settings as settings_module
 
@@ -17,6 +18,12 @@ class WebsiteTests(TestCase):
         self.assertContains(response, "/static/logo.png")
         self.assertContains(response, "/static/12808277_1080_1920_30fps.mp4")
         self.assertContains(response, 'class="site-video" autoplay loop muted playsinline')
+        self.assertContains(response, "We develop digital platforms, community experiences and lifestyle spaces")
+        self.assertContains(response, "Two subsidiaries. One shared direction.")
+        self.assertContains(response, "Founder &amp; Chief Executive Officer")
+        self.assertContains(response, "Co-Founder &amp; Chief Operating Officer")
+        self.assertContains(response, "Open to partnerships and collaborations.")
+        self.assertContains(response, "Tell us how you would like to work together.")
 
     def test_background_video_is_present_on_legal_pages(self):
         for page_name in ("privacy_policy", "terms_of_use"):
@@ -44,6 +51,48 @@ class WebsiteTests(TestCase):
         mocked_send_mail.assert_called_once()
         self.assertEqual(mocked_send_mail.call_args.kwargs["recipient_list"], ["kkcorp524@gmail.com"])
         self.assertEqual(mocked_send_mail.call_args.kwargs["reply_to"], ["visitor@example.com"])
+
+    @patch("core.views.ContactSubmissionForm.save", side_effect=OperationalError("database unavailable"))
+    @patch("core.views.send_mail", return_value=1)
+    def test_database_failure_falls_back_to_email(self, mocked_send_mail, mocked_save):
+        response = self.client.post(
+            reverse("home"),
+            {
+                "full_name": "Test Visitor",
+                "organization": "Example Group",
+                "email": "visitor@example.com",
+                "inquiry_type": "strategic_partnership",
+                "message": "We would like to discuss a partnership.",
+                "website": "",
+            },
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(ContactSubmission.objects.count(), 0)
+        self.assertContains(response, "Your inquiry was emailed to our team; database storage is temporarily unavailable.")
+        mocked_save.assert_called_once()
+        mocked_send_mail.assert_called_once()
+
+    @patch("core.views.ContactSubmissionForm.save", side_effect=OperationalError("database unavailable"))
+    @patch("core.views.send_mail", side_effect=OSError("email unavailable"))
+    def test_database_and_email_failure_returns_actionable_error(self, mocked_send_mail, mocked_save):
+        response = self.client.post(
+            reverse("home"),
+            {
+                "full_name": "Test Visitor",
+                "organization": "Example Group",
+                "email": "visitor@example.com",
+                "inquiry_type": "strategic_partnership",
+                "message": "We would like to discuss a partnership.",
+                "website": "",
+            },
+        )
+
+        self.assertEqual(response.status_code, 503)
+        self.assertContains(response, "Please email hello@korvacorp.com directly.", status_code=503)
+        mocked_save.assert_called_once()
+        mocked_send_mail.assert_called_once()
 
     @patch("core.views.send_mail", return_value=0)
     def test_email_failure_keeps_submission_and_reports_fallback(self, mocked_send_mail):
