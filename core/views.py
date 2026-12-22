@@ -27,7 +27,7 @@ def _email_contact_inquiry(form):
         ]
     )
     sent_count = send_mail(
-        subject=f"Korva Global inquiry: {inquiry_type}",
+        subject=f"Korva Global Corporation inquiry: {inquiry_type}",
         message=message_body,
         from_email=settings.DEFAULT_FROM_EMAIL,
         recipient_list=[settings.CONTACT_RECIPIENT_EMAIL],
