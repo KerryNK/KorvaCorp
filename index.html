@@ -338,8 +338,8 @@
         isolation: isolate;
       }
 
-      .hero-video {
-        position: absolute;
+      .site-video {
+        position: fixed;
         inset: 0;
         width: 100%;
         height: 100%;
@@ -348,11 +348,12 @@
         pointer-events: none;
       }
 
-      .hero-overlay {
-        position: absolute;
+      .site-video-overlay {
+        position: fixed;
         inset: 0;
-        background: linear-gradient(180deg, rgba(0,0,0,0.6) 0%, rgba(0,0,0,0.9) 100%);
+        background: linear-gradient(180deg, rgba(0,0,0,0.52) 0%, rgba(0,0,0,0.72) 100%);
         z-index: 1;
+        pointer-events: none;
       }
 
       main {
@@ -1307,6 +1308,10 @@
   <body>
     <a class="skip-link" href="#main-content">Skip to main content</a>
     <div class="page">
+      <video class="site-video" autoplay loop muted playsinline preload="metadata" aria-hidden="true" tabindex="-1">
+        <source src="/static/12808277_1080_1920_30fps.mp4" type="video/mp4" />
+      </video>
+      <div class="site-video-overlay" aria-hidden="true"></div>
       <div class="cursor" id="cursor"></div>
 
       <header class="topbar" id="topbar">
@@ -1342,11 +1347,6 @@
 
       <main id="main-content">
         <section class="hero">
-          <video class="hero-video" autoplay loop muted>
-            <source src="/static/12808277_1080_1920_30fps.mp4" type="video/mp4" />
-          </video>
-          <div class="hero-overlay"></div>
-
           <div class="container hero-inner">
             <p class="eyebrow">[ Holding Entity · Nairobi, Kenya ]</p>
 
@@ -1593,12 +1593,6 @@ Collective</h3>
       const topbar = document.getElementById('topbar');
       const menuToggle = document.getElementById('menuToggle');
       const mobileMenu = document.getElementById('mobileMenu');
-      const heroVideo = document.querySelector('.hero-video');
-
-      if (heroVideo && 'playsInline' in heroVideo) {
-        heroVideo.playsInline = true;
-      }
-
       const updateScrollState = () => {
         if (window.scrollY > 26) {
           topbar.classList.add('scrolled');

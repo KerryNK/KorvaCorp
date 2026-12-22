@@ -16,6 +16,15 @@ class WebsiteTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "/static/logo.png")
         self.assertContains(response, "/static/12808277_1080_1920_30fps.mp4")
+        self.assertContains(response, 'class="site-video" autoplay loop muted playsinline')
+
+    def test_background_video_is_present_on_legal_pages(self):
+        for page_name in ("privacy_policy", "terms_of_use"):
+            with self.subTest(page=page_name):
+                response = self.client.get(reverse(page_name))
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, "/static/12808277_1080_1920_30fps.mp4")
+                self.assertContains(response, 'class="site-video" autoplay loop muted playsinline')
 
     @patch("core.views.send_mail", return_value=1)
     def test_valid_contact_submission_is_saved_emailed_and_redirected(self, mocked_send_mail):
