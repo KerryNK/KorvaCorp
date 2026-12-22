@@ -18,6 +18,8 @@ class WebsiteTests(TestCase):
         self.assertContains(response, "/static/logo.png")
         self.assertContains(response, "/static/12808277_1080_1920_30fps.mp4")
         self.assertContains(response, 'class="site-video" autoplay loop muted playsinline')
+        self.assertContains(response, "Korva Global Corporation")
+        self.assertContains(response, "[ Holding Entity · Nairobi, Kenya]")
         self.assertContains(response, "We develop digital platforms, community experiences and lifestyle spaces")
         self.assertContains(response, "Two subsidiaries. One shared direction.")
         self.assertContains(response, "Founder &amp; Chief Executive Officer")
