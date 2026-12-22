@@ -8,6 +8,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 
 from .forms import ContactSubmissionForm
+from .supabase_client import get_supabase_client
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +39,19 @@ def _email_contact_inquiry(form):
         raise RuntimeError("Inquiry email backend did not confirm delivery.")
 
 
+def _save_contact_inquiry_to_supabase(form):
+    data = form.cleaned_data
+    get_supabase_client().table("contact_submissions").insert(
+        {
+            "full_name": data["full_name"],
+            "organization": data["organization"],
+            "email": data["email"],
+            "inquiry_type": data["inquiry_type"],
+            "message": data["message"],
+        }
+    ).execute()
+
+
 def home(request):
     if request.method == "POST":
         form = ContactSubmissionForm(request.POST)
@@ -47,19 +61,25 @@ def home(request):
                 try:
                     submission = form.save()
                 except DatabaseError:
-                    logger.exception("Unable to store contact inquiry; attempting email-only delivery.")
+                    logger.exception("Unable to store contact inquiry in the primary database.")
                     try:
-                        _email_contact_inquiry(form)
+                        _save_contact_inquiry_to_supabase(form)
                     except Exception:
-                        logger.exception("Unable to email contact inquiry after database failure.")
-                        messages.error(
-                            request,
-                            "We couldn't submit your inquiry right now. Please email hello@korvacorp.com directly.",
-                        )
-                        return render(request, "index.html", {"contact_form": form}, status=503)
+                        logger.exception("Unable to store contact inquiry in Supabase; attempting email delivery.")
+                        try:
+                            _email_contact_inquiry(form)
+                        except Exception:
+                            logger.exception("Unable to email contact inquiry after storage failures.")
+                            messages.error(
+                                request,
+                                "We couldn't submit your inquiry right now. Please email hello@korvacorp.com directly.",
+                            )
+                            return render(request, "index.html", {"contact_form": form}, status=503)
+                        messages.success(request, "Thank you. Your inquiry was emailed to our team.")
+                        return redirect(f"{reverse('home')}#contact")
                     messages.success(
                         request,
-                        "Thank you. Your inquiry was emailed to our team; database storage is temporarily unavailable.",
+                        "Thank you. Your inquiry was received and securely stored.",
                     )
                     return redirect(f"{reverse('home')}#contact")
 

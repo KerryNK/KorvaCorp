@@ -54,9 +54,9 @@ class WebsiteTests(TestCase):
         self.assertEqual(mocked_send_mail.call_args.kwargs["recipient_list"], ["kkcorp524@gmail.com"])
         self.assertEqual(mocked_send_mail.call_args.kwargs["reply_to"], ["visitor@example.com"])
 
+    @patch("core.views.get_supabase_client")
     @patch("core.views.ContactSubmissionForm.save", side_effect=OperationalError("database unavailable"))
-    @patch("core.views.send_mail", return_value=1)
-    def test_database_failure_falls_back_to_email(self, mocked_send_mail, mocked_save):
+    def test_database_failure_falls_back_to_supabase(self, mocked_save, mocked_get_supabase):
         response = self.client.post(
             reverse("home"),
             {
@@ -72,13 +72,49 @@ class WebsiteTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(ContactSubmission.objects.count(), 0)
-        self.assertContains(response, "Your inquiry was emailed to our team; database storage is temporarily unavailable.")
+        self.assertContains(response, "Your inquiry was received and securely stored.")
+        mocked_save.assert_called_once()
+        mocked_get_supabase.return_value.table.assert_called_once_with("contact_submissions")
+        mocked_get_supabase.return_value.table.return_value.insert.assert_called_once_with(
+            {
+                "full_name": "Test Visitor",
+                "organization": "Example Group",
+                "email": "visitor@example.com",
+                "inquiry_type": "strategic_partnership",
+                "message": "We would like to discuss a partnership.",
+            }
+        )
+
+    @patch("core.views.get_supabase_client")
+    @patch("core.views.ContactSubmissionForm.save", side_effect=OperationalError("database unavailable"))
+    @patch("core.views.send_mail", return_value=1)
+    def test_supabase_failure_falls_back_to_email(self, mocked_send_mail, mocked_save, mocked_get_supabase):
+        mocked_get_supabase.return_value.table.side_effect = RuntimeError("Supabase unavailable")
+        response = self.client.post(
+            reverse("home"),
+            {
+                "full_name": "Test Visitor",
+                "organization": "Example Group",
+                "email": "visitor@example.com",
+                "inquiry_type": "strategic_partnership",
+                "message": "We would like to discuss a partnership.",
+                "website": "",
+            },
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Your inquiry was emailed to our team.")
         mocked_save.assert_called_once()
         mocked_send_mail.assert_called_once()
 
+    @patch("core.views.get_supabase_client")
     @patch("core.views.ContactSubmissionForm.save", side_effect=OperationalError("database unavailable"))
     @patch("core.views.send_mail", side_effect=OSError("email unavailable"))
-    def test_database_and_email_failure_returns_actionable_error(self, mocked_send_mail, mocked_save):
+    def test_all_storage_and_email_options_failing_returns_actionable_error(
+        self, mocked_send_mail, mocked_save, mocked_get_supabase
+    ):
+        mocked_get_supabase.return_value.table.side_effect = RuntimeError("Supabase unavailable")
         response = self.client.post(
             reverse("home"),
             {
